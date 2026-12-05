@@ -1,0 +1,1087 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GasUsageRelatedInfoAcquisitionImpl.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">kaiheisen-sv-impl-get-gasusagerelatedinfoacquisition</a> &gt; <a href="index.source.html" class="el_package">jp.co.tokyo_gas.kaiheisen.libs.sv.impl.get</a> &gt; <span class="el_source">GasUsageRelatedInfoAcquisitionImpl.java</span></div><h1>GasUsageRelatedInfoAcquisitionImpl.java</h1><pre class="source lang-java linenums">package jp.co.tokyo_gas.kaiheisen.libs.sv.impl.get;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import jp.co.tokyo_gas.kaiheisen.libs.common.core.constant.CiriusConstantService;
+import jp.co.tokyo_gas.kaiheisen.libs.common.core.constant.ConstantLookupKeys;
+import jp.co.tokyo_gas.kaiheisen.libs.common.core.constant.RequiredConstantResolver;
+import jp.co.tokyo_gas.kaiheisen.libs.common.core.exception.database.DataInconsistencyException;
+import jp.co.tokyo_gas.kaiheisen.libs.common.core.exception.database.DataInconsistencySupport;
+import jp.co.tokyo_gas.kaiheisen.libs.common.core.exception.database.FlatJsonBuilder;
+import jp.co.tokyo_gas.kaiheisen.libs.da.api.ciriusdb.cirius.gasmtrd.GasmtrdDataAccess;
+import jp.co.tokyo_gas.kaiheisen.libs.da.api.ciriusdb.cirius.gasmtrd.GasmtrdRecord;
+import jp.co.tokyo_gas.kaiheisen.libs.da.api.ciriusdb.cirius.gmkskkd.GmkskkdDataAccess;
+import jp.co.tokyo_gas.kaiheisen.libs.da.api.ciriusdb.cirius.gmtsetd.GmtsetdDataAccess;
+import jp.co.tokyo_gas.kaiheisen.libs.da.api.ciriusdb.cirius.gmtsetd.GmtsetdRecord;
+import jp.co.tokyo_gas.kaiheisen.libs.da.api.ciriusdb.cirius.tskgmst.TskgmstDataAccess;
+import jp.co.tokyo_gas.kaiheisen.libs.da.api.ciriusdb.cirius.tskgmst.TskgmstRecord;
+import jp.co.tokyo_gas.kaiheisen.libs.sv.api.get.GasUsageRelatedInfoAcquisition;
+import jp.co.tokyo_gas.kaiheisen.libs.sv.api.get.GasUsageRelatedInfoAcquisitionOutput;
+import jp.co.tokyo_gas.kaiheisen.libs.sv.api.get.TgPipelineGasUsageBetweenReadingsAcquisition;
+import jp.co.tokyo_gas.kaiheisen.libs.sv.api.get.TgPipelineGasUsageBetweenReadingsAcquisitionOutput;
+import jp.co.tokyo_gas.kaiheisen.libs.sv.api.get.model.GasRknKsnInf;
+import jp.co.tokyo_gas.kaiheisen.libs.sv.api.get.model.KkyCushInf;
+import jp.co.tokyo_gas.kaiheisen.libs.sv.api.get.model.KnsKkaInf;
+import jp.co.tokyo_gas.kaiheisen.libs.sv.api.get.model.KonKnkkInf;
+import jp.co.tokyo_gas.kaiheisen.libs.sv.api.get.model.KyuMtrInf;
+import jp.co.tokyo_gas.kaiheisen.libs.sv.api.get.model.SkinKnkkInf;
+import jp.co.tokyo_gas.kaiheisen.libs.sv.api.get.model.ZnkiKnkkInf;
+
+/** ガス使用量指針間情報取得（直近検針日キー）サービス実装。 */
+public class GasUsageRelatedInfoAcquisitionImpl
+        implements GasUsageRelatedInfoAcquisition {
+
+    private static final int DEFAULT_RESULT_SERIAL_NUMBER = 0;
+
+    private final GmtsetdDataAccess gmtsetdDataAccess;
+
+    private final GasmtrdDataAccess gasmtrdDataAccess;
+
+    private final TskgmstDataAccess tskgmstDataAccess;
+
+    private final TgPipelineGasUsageBetweenReadingsAcquisition tgPipelineGasUsageBetweenReadingsAcquisition;
+
+    private final String meterInstallationReasonCode;
+
+    private final String openingReasonCode;
+
+    private final String supplyResumedReasonCode;
+
+    private final String disasterRestorationReasonCode;
+
+    private final String securityReleaseReasonCode;
+
+    private final String relocationClosureReasonCode;
+
+    private final String supplyOutageReasonCode;
+
+    private final String disasterClosureReasonCode;
+
+    private final String securityClosureReasonCode;
+
+    private final String unusedClosureReasonCode;
+
+    private final String regularReasonCode;
+
+    private final String regularSwCancellationReasonCode;
+
+    private final String temporaryReasonCode;
+
+    private final String temporarySwCancellationReasonCode;
+
+    private final String firedAndLostCapReasonCode;
+
+    private final String removalWhenReplacingReasonCode;
+
+    private final String installationWhenReplacingReasonCode;
+
+    private final String beforeMeterInspectionReasonCode;
+
+    private final String afterMeterInspectionReasonCode;
+
+    private final String invalidTransportationServiceContractRelatedStatusCode;
+
+    /**
+     * 必須依存と業務判定で使う CIRIUS 定数を初期化する。
+     *
+     * @param gmtsetdDataAccess ガスメーター設置場所 DA
+     * @param gasmtrdDataAccess ガスメーター DA
+     * @param tskgmstDataAccess 託送サービス契約関連 DA
+     * @param tgPipelineGasUsageBetweenReadingsAcquisition SV-127
+     * @param ciriusConstantService CIRIUS コンスタント取得サービス
+     */
+    public GasUsageRelatedInfoAcquisitionImpl(
+            GmtsetdDataAccess gmtsetdDataAccess,
+            GasmtrdDataAccess gasmtrdDataAccess,
+            TskgmstDataAccess tskgmstDataAccess,
+            TgPipelineGasUsageBetweenReadingsAcquisition tgPipelineGasUsageBetweenReadingsAcquisition,
+<span class="fc" id="L104">            CiriusConstantService ciriusConstantService) {</span>
+<span class="fc" id="L105">        this.gmtsetdDataAccess = Objects.requireNonNull(gmtsetdDataAccess, &quot;gmtsetdDataAccess&quot;);</span>
+<span class="fc" id="L106">        this.gasmtrdDataAccess = Objects.requireNonNull(gasmtrdDataAccess, &quot;gasmtrdDataAccess&quot;);</span>
+<span class="fc" id="L107">        this.tskgmstDataAccess = Objects.requireNonNull(tskgmstDataAccess, &quot;tskgmstDataAccess&quot;);</span>
+<span class="fc" id="L108">        this.tgPipelineGasUsageBetweenReadingsAcquisition =</span>
+<span class="fc" id="L109">                Objects.requireNonNull(</span>
+                        tgPipelineGasUsageBetweenReadingsAcquisition,
+                        &quot;tgPipelineGasUsageBetweenReadingsAcquisition&quot;);
+<span class="fc" id="L112">        Objects.requireNonNull(ciriusConstantService, &quot;ciriusConstantService&quot;);</span>
+<span class="fc" id="L113">        this.meterInstallationReasonCode = resolveMeterReadingReason(</span>
+                ciriusConstantService,
+                ConstantLookupKeys.Cirius.ReasonTypeForCreatingMeterReadingResults
+                        .METER_INSTALLATION);
+<span class="fc" id="L117">        this.openingReasonCode = resolveMeterReadingReason(</span>
+                ciriusConstantService,
+                ConstantLookupKeys.Cirius.ReasonTypeForCreatingMeterReadingResults.OPENING);
+<span class="fc" id="L120">        this.supplyResumedReasonCode = resolveMeterReadingReason(</span>
+                ciriusConstantService,
+                ConstantLookupKeys.Cirius.ReasonTypeForCreatingMeterReadingResults.SUPPLY_RESUMED);
+<span class="fc" id="L123">        this.disasterRestorationReasonCode = resolveMeterReadingReason(</span>
+                ciriusConstantService,
+                ConstantLookupKeys.Cirius.ReasonTypeForCreatingMeterReadingResults
+                        .RESTORATION_OF_SHUTOFF_IN_CASE_OF_DISASTER);
+<span class="fc" id="L127">        this.securityReleaseReasonCode = resolveMeterReadingReason(</span>
+                ciriusConstantService,
+                ConstantLookupKeys.Cirius.ReasonTypeForCreatingMeterReadingResults
+                        .SECURITY_RELEASE);
+<span class="fc" id="L131">        this.relocationClosureReasonCode = resolveMeterReadingReason(</span>
+                ciriusConstantService,
+                ConstantLookupKeys.Cirius.ReasonTypeForCreatingMeterReadingResults
+                        .RELOCATION_CLOSURE);
+<span class="fc" id="L135">        this.supplyOutageReasonCode = resolveMeterReadingReason(</span>
+                ciriusConstantService,
+                ConstantLookupKeys.Cirius.ReasonTypeForCreatingMeterReadingResults.SUPPLY_OUTAGE);
+<span class="fc" id="L138">        this.disasterClosureReasonCode = resolveMeterReadingReason(</span>
+                ciriusConstantService,
+                ConstantLookupKeys.Cirius.ReasonTypeForCreatingMeterReadingResults
+                        .CLOSED_IN_CASE_OF_DISASTER);
+<span class="fc" id="L142">        this.securityClosureReasonCode = resolveMeterReadingReason(</span>
+                ciriusConstantService,
+                ConstantLookupKeys.Cirius.ReasonTypeForCreatingMeterReadingResults
+                        .SECURITY_CLOSURE);
+<span class="fc" id="L146">        this.unusedClosureReasonCode = resolveMeterReadingReason(</span>
+                ciriusConstantService,
+                ConstantLookupKeys.Cirius.ReasonTypeForCreatingMeterReadingResults.UNUSED_CLOSURE);
+<span class="fc" id="L149">        this.regularReasonCode = resolveMeterReadingReason(</span>
+                ciriusConstantService,
+                ConstantLookupKeys.Cirius.ReasonTypeForCreatingMeterReadingResults.REGULAR);
+<span class="fc" id="L152">        this.regularSwCancellationReasonCode = resolveMeterReadingReason(</span>
+                ciriusConstantService,
+                ConstantLookupKeys.Cirius.ReasonTypeForCreatingMeterReadingResults
+                        .REGULAR_SW_CANCELLATION);
+<span class="fc" id="L156">        this.temporaryReasonCode = resolveMeterReadingReason(</span>
+                ciriusConstantService,
+                ConstantLookupKeys.Cirius.ReasonTypeForCreatingMeterReadingResults.TEMPORARY);
+<span class="fc" id="L159">        this.temporarySwCancellationReasonCode = resolveMeterReadingReason(</span>
+                ciriusConstantService,
+                ConstantLookupKeys.Cirius.ReasonTypeForCreatingMeterReadingResults
+                        .TEMPORARY_SW_CANCELLATION);
+<span class="fc" id="L163">        this.firedAndLostCapReasonCode = resolveMeterReadingReason(</span>
+                ciriusConstantService,
+                ConstantLookupKeys.Cirius.ReasonTypeForCreatingMeterReadingResults.FIRED_AND_LOST_CAP);
+<span class="fc" id="L166">        this.removalWhenReplacingReasonCode = resolveMeterReadingReason(</span>
+                ciriusConstantService,
+                ConstantLookupKeys.Cirius.ReasonTypeForCreatingMeterReadingResults
+                        .REMOVAL_WHEN_REPLACING);
+<span class="fc" id="L170">        this.installationWhenReplacingReasonCode = resolveMeterReadingReason(</span>
+                ciriusConstantService,
+                ConstantLookupKeys.Cirius.ReasonTypeForCreatingMeterReadingResults
+                        .INSTALLATION_WHEN_REPLACING);
+<span class="fc" id="L174">        this.beforeMeterInspectionReasonCode = resolveMeterReadingReason(</span>
+                ciriusConstantService,
+                ConstantLookupKeys.Cirius.ReasonTypeForCreatingMeterReadingResults
+                        .BEFORE_METER_INSPECTION);
+<span class="fc" id="L178">        this.afterMeterInspectionReasonCode = resolveMeterReadingReason(</span>
+                ciriusConstantService,
+                ConstantLookupKeys.Cirius.ReasonTypeForCreatingMeterReadingResults
+                        .AFTER_METER_INSPECTION);
+<span class="fc" id="L182">        this.invalidTransportationServiceContractRelatedStatusCode =</span>
+<span class="fc" id="L183">                RequiredConstantResolver.requireCiriusConstant(</span>
+                        ciriusConstantService,
+                        ConstantLookupKeys.Cirius.TransportationServiceContractRelatedStatus.TYPE,
+                        ConstantLookupKeys.Cirius.TransportationServiceContractRelatedStatus.INVALID);
+<span class="fc" id="L187">    }</span>
+
+    /**
+     * 現在検針情報と履歴からガス使用量関連情報を返却する。
+     *
+     * @param gasMtstNo ガスメーター設置場所番号
+     * @param knsYmd 検針年月日
+     * @param knkkSsjyShbt 検針結果作成事由種別
+     * @param gmtShjSu ガスメーター指示数
+     * @param sgyjKytiSyry 作業時協定使用量
+     * @param sjskKbn 指示数回帰区分
+     * @param tsimKnsYmd 訂正前検針年月日
+     * @param tsimKnsKkaTsno 訂正前検針結果通し番号
+     * @param knkkJhList 検針結果情報リスト
+     * @param tsimSyry 訂正前使用量
+     * @return ガス使用量指針間情報取得結果
+     */
+    @Override
+    public GasUsageRelatedInfoAcquisitionOutput execute(
+            Long gasMtstNo,
+            LocalDate knsYmd,
+            String knkkSsjyShbt,
+            Long gmtShjSu,
+            BigDecimal sgyjKytiSyry,
+            String sjskKbn,
+            LocalDate tsimKnsYmd,
+            Integer tsimKnsKkaTsno,
+            List&lt;KnsKkaInf&gt; knsKkaInfList,
+            BigDecimal tsimSyry) {
+<span class="fc" id="L216">        List&lt;KnsKkaInf&gt; meterReadingResults = new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L217">        meterReadingResults.add(createCurrentMeterReading(knsYmd, knkkSsjyShbt, gmtShjSu, sgyjKytiSyry, sjskKbn));</span>
+<span class="pc bpc" id="L218" title="1 of 2 branches missed.">        if (knsKkaInfList != null) {</span>
+<span class="fc" id="L219">            meterReadingResults.addAll(knsKkaInfList);</span>
+        }
+
+<span class="fc" id="L222">        List&lt;KkyCushInf&gt; supplyStopInfos = new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L223">        ZnkiKnkkInf previousMeterReading = null;</span>
+<span class="fc" id="L224">        SkinKnkkInf recentMeterReading = null;</span>
+<span class="fc" id="L225">        SkinKnkkInf calculationPreviousMeterReading = null;</span>
+<span class="fc" id="L226">        boolean meterReplaced = false;</span>
+<span class="fc" id="L227">        boolean disasterClosureOrRecoveryExists = false;</span>
+<span class="fc" id="L228">        Long removedMeterReading = null;</span>
+<span class="fc" id="L229">        Long installedMeterReading = null;</span>
+<span class="fc" id="L230">        KnsKkaInf installedMeterReadingResult = null;</span>
+<span class="fc" id="L231">        SkinKnkkInf oldMeterPreviousReading = null;</span>
+<span class="fc" id="L232">        LocalDate meterReplacementDate = null;</span>
+<span class="fc" id="L233">        String resolvedRegressionSegment = sjskKbn;</span>
+<span class="fc" id="L234">        KonKnkkInf currentMeterReadingInfo = new KonKnkkInf(null, null, 0);</span>
+<span class="fc" id="L235">        LocalDate chargeStartDate = null;</span>
+<span class="fc" id="L236">        BigDecimal totalConvertedGasUsage = BigDecimal.ZERO;</span>
+<span class="fc" id="L237">        BigDecimal totalPreConvertedGasUsage = BigDecimal.ZERO;</span>
+<span class="fc" id="L238">        BigDecimal totalCorrectedConvertedGasUsage = null;</span>
+<span class="fc" id="L239">        int totalUsageDays = 0;</span>
+<span class="fc" id="L240">        boolean intervalCalculated = false;</span>
+<span class="pc bpc" id="L241" title="2 of 6 branches missed.">        boolean correctionInfoProvided =</span>
+            tsimKnsYmd != null &amp;&amp; tsimKnsKkaTsno != null &amp;&amp; tsimSyry != null;
+
+<span class="fc bfc" id="L244" title="All 2 branches covered.">        for (int index = 0; index &lt; meterReadingResults.size(); index++) {</span>
+<span class="fc" id="L245">            KnsKkaInf meterReading = meterReadingResults.get(index);</span>
+<span class="fc bfc" id="L246" title="All 4 branches covered.">            if (index &gt; 0</span>
+                    &amp;&amp; recentMeterReading == null
+<span class="fc bfc" id="L248" title="All 2 branches covered.">                    &amp;&amp; !isDisasterRelatedSupplyStopReason(</span>
+<span class="fc" id="L249">                            meterReading.knkkSsjyShbt())) {</span>
+<span class="fc" id="L250">                recentMeterReading = toRecentMeterReading(meterReading);</span>
+            }
+<span class="fc bfc" id="L252" title="All 2 branches covered.">            if (isSupplyStopReason(meterReading.knkkSsjyShbt())) {</span>
+<span class="fc" id="L253">                supplyStopInfos.add(new KkyCushInf(meterReading.knsYmd(), meterReading.knkkSsjyShbt()));</span>
+            }
+<span class="fc bfc" id="L255" title="All 2 branches covered.">            if (isDisasterRelatedSupplyStopReason(meterReading.knkkSsjyShbt())) {</span>
+<span class="fc" id="L256">                disasterClosureOrRecoveryExists = true;</span>
+<span class="fc" id="L257">                continue;</span>
+            }
+<span class="fc bfc" id="L259" title="All 2 branches covered.">            if (isInstallationSideReplacementReason(meterReading.knkkSsjyShbt())) {</span>
+<span class="pc bpc" id="L260" title="1 of 2 branches missed.">                if (installedMeterReading == null) {</span>
+<span class="fc" id="L261">                    installedMeterReading = meterReading.gmtShjSu();</span>
+<span class="fc" id="L262">                    installedMeterReadingResult = meterReading;</span>
+                }
+<span class="fc" id="L264">                meterReplaced = true;</span>
+<span class="fc" id="L265">                meterReplacementDate = meterReading.knsYmd();</span>
+<span class="fc" id="L266">                continue;</span>
+            }
+<span class="fc bfc" id="L268" title="All 2 branches covered.">            if (isRemovalSideReplacementReason(meterReading.knkkSsjyShbt())) {</span>
+<span class="pc bpc" id="L269" title="1 of 2 branches missed.">                if (removedMeterReading == null) {</span>
+<span class="fc" id="L270">                    removedMeterReading = meterReading.gmtShjSu();</span>
+<span class="fc" id="L271">                    oldMeterPreviousReading = findPreviousIntervalReading(</span>
+                            meterReadingResults,
+                            index + 1,
+                            false);
+                }
+<span class="fc" id="L276">                meterReplacementDate = meterReading.knsYmd();</span>
+<span class="fc" id="L277">                continue;</span>
+            }
+<span class="pc bpc" id="L279" title="1 of 6 branches missed.">            if (index &gt; 0 &amp;&amp; previousMeterReading == null &amp;&amp; isPreviousMeterReadingReason(meterReading.knkkSsjyShbt())) {</span>
+<span class="fc" id="L280">                previousMeterReading = toPreviousMeterReading(meterReading);</span>
+<span class="fc" id="L281">                chargeStartDate = resolveChargeStartDate(meterReadingResults, index, previousMeterReading);</span>
+<span class="fc bfc" id="L282" title="All 2 branches covered.">                if (shouldIncludePreviousReadingDay(meterReadingResults, index, previousMeterReading)) {</span>
+<span class="fc" id="L283">                    totalUsageDays += 1;</span>
+<span class="pc bpc" id="L284" title="1 of 2 branches missed.">                    if (intervalCalculated</span>
+<span class="fc bfc" id="L285" title="All 2 branches covered.">                            &amp;&amp; isSameReading(</span>
+                                    previousMeterReading,
+                                    calculationPreviousMeterReading)) {
+<span class="fc" id="L288">                        currentMeterReadingInfo = new KonKnkkInf(</span>
+<span class="fc" id="L289">                                currentMeterReadingInfo.jkarSuKnzgGasSyry(),</span>
+<span class="fc" id="L290">                                currentMeterReadingInfo.jkarSuKnzmGasSyry(),</span>
+<span class="fc" id="L291">                                currentMeterReadingInfo.shyDdsu() + 1);</span>
+                    }
+                }
+                break;
+            }
+
+            ReplacementIntervalContext replacementIntervalContext =
+<span class="fc bfc" id="L298" title="All 2 branches covered.">                    index == 0 ? resolveReplacementIntervalContext(meterReadingResults) : null;</span>
+<span class="fc bfc" id="L299" title="All 2 branches covered.">            if (shouldUseReplacementFollowUpInterval(meterReading, replacementIntervalContext)) {</span>
+<span class="fc" id="L300">                intervalCalculated = true;</span>
+<span class="fc" id="L301">                KnsKkaInf installationReading = replacementIntervalContext.installationReading();</span>
+<span class="fc" id="L302">                KnsKkaInf removalReading = replacementIntervalContext.removalReading();</span>
+<span class="fc" id="L303">                SkinKnkkInf replacementPreviousReading = replacementIntervalContext.previousReading();</span>
+<span class="fc" id="L304">                IntervalContext currentIntervalContext = resolveCurrentReplacementIntervalContext(</span>
+                        gasMtstNo,
+                        meterReading,
+                        installationReading);
+<span class="fc" id="L308">                IntervalContext removalIntervalContext =</span>
+<span class="fc" id="L309">                    resolveRemovalReplacementIntervalContext(</span>
+                        gasMtstNo,
+                        removalReading,
+                        replacementPreviousReading);
+<span class="pc bpc" id="L313" title="2 of 4 branches missed.">                if (currentIntervalContext == null</span>
+                        || removalIntervalContext == null) {
+<span class="nc" id="L315">                    continue;</span>
+                }
+<span class="fc" id="L317">                UsageComputation currentUsageComputation =</span>
+<span class="fc" id="L318">                    resolveUsageComputation(</span>
+                        meterReading,
+<span class="fc" id="L320">                        toRecentMeterReading(installationReading),</span>
+<span class="fc" id="L321">                        currentIntervalContext.currentMeter(),</span>
+<span class="fc" id="L322">                        currentIntervalContext.meterLocation());</span>
+<span class="fc" id="L323">                UsageComputation replacementUsageComputation =</span>
+<span class="fc" id="L324">                    resolveUsageComputation(</span>
+                        removalReading,
+                        replacementPreviousReading,
+<span class="fc" id="L327">                        removalIntervalContext.currentMeter(),</span>
+<span class="fc" id="L328">                        removalIntervalContext.meterLocation());</span>
+<span class="fc" id="L329">                int currentUsageDays = daysBetween(</span>
+<span class="fc" id="L330">                        installationReading.knsYmd(),</span>
+<span class="fc" id="L331">                        meterReading.knsYmd());</span>
+<span class="fc" id="L332">                int replacementUsageDays =</span>
+<span class="fc" id="L333">                        daysBetween(</span>
+<span class="fc" id="L334">                                replacementPreviousReading.knsYmd(),</span>
+<span class="fc" id="L335">                                removalReading.knsYmd());</span>
+
+<span class="fc" id="L337">                totalPreConvertedGasUsage = totalPreConvertedGasUsage</span>
+<span class="fc" id="L338">                        .add(currentUsageComputation.preConvertedUsage())</span>
+<span class="fc" id="L339">                        .add(replacementUsageComputation.preConvertedUsage());</span>
+<span class="fc" id="L340">                totalConvertedGasUsage = totalConvertedGasUsage</span>
+<span class="fc" id="L341">                        .add(currentUsageComputation.convertedUsage())</span>
+<span class="fc" id="L342">                        .add(replacementUsageComputation.convertedUsage());</span>
+<span class="fc" id="L343">                totalUsageDays += currentUsageDays + replacementUsageDays;</span>
+<span class="fc" id="L344">                calculationPreviousMeterReading = replacementPreviousReading;</span>
+<span class="fc" id="L345">                recentMeterReading = replacementPreviousReading;</span>
+                chargeStartDate =
+<span class="pc bpc" id="L347" title="1 of 2 branches missed.">                    chargeStartDate == null</span>
+<span class="fc" id="L348">                        ? replacementPreviousReading.knsYmd()</span>
+<span class="pc" id="L349">                        : chargeStartDate;</span>
+<span class="fc" id="L350">                resolvedRegressionSegment =</span>
+<span class="fc" id="L351">                    currentUsageComputation.regressionSegment();</span>
+<span class="fc" id="L352">                currentMeterReadingInfo = new KonKnkkInf(</span>
+<span class="fc" id="L353">                        currentUsageComputation.convertedUsage(),</span>
+<span class="fc" id="L354">                        currentUsageComputation.preConvertedUsage(),</span>
+<span class="fc" id="L355">                        currentUsageDays);</span>
+<span class="fc" id="L356">                continue;</span>
+            }
+
+<span class="fc" id="L359">            IntervalContext intervalContext = resolveIntervalContext(</span>
+                    gasMtstNo,
+                    meterReadingResults,
+                    index);
+<span class="fc bfc" id="L363" title="All 2 branches covered.">            if (intervalContext == null) {</span>
+<span class="fc" id="L364">                continue;</span>
+            }
+<span class="fc" id="L366">            intervalCalculated = true;</span>
+
+<span class="fc" id="L368">            TgPipelineGasUsageBetweenReadingsAcquisitionOutput usageResult =</span>
+<span class="fc" id="L369">                    tgPipelineGasUsageBetweenReadingsAcquisition.execute(</span>
+<span class="fc" id="L370">                            meterReading.sjskKbn(),</span>
+<span class="fc" id="L371">                            meterReading.gmtShjSu(),</span>
+<span class="fc" id="L372">                            intervalContext.previousReading().gmtShjSu(),</span>
+<span class="fc" id="L373">                            intervalContext.currentMeter().sjskHticSu(),</span>
+<span class="fc" id="L374">                            intervalContext.currentMeter().sjsuMincSu(),</span>
+<span class="fc" id="L375">                            defaultBigDecimal(meterReading.sgyjKytiSyry()),</span>
+<span class="fc bfc" id="L376" title="All 2 branches covered.">                            intervalContext.meterLocation() == null</span>
+<span class="fc" id="L377">                                    || intervalContext</span>
+<span class="fc bfc" id="L378" title="All 2 branches covered.">                                    .meterLocation().jkarSu() == null</span>
+<span class="fc" id="L379">                                    ? 0</span>
+<span class="fc" id="L380">                                    : intervalContext.meterLocation().jkarSu());</span>
+<span class="fc" id="L381">            int usageDays =</span>
+<span class="fc" id="L382">                    daysBetween(</span>
+<span class="fc" id="L383">                            intervalContext.previousReading().knsYmd(),</span>
+<span class="fc" id="L384">                            meterReading.knsYmd());</span>
+<span class="fc" id="L385">            boolean confirmedMeterReading =</span>
+<span class="fc" id="L386">                    Boolean.FALSE.equals(meterReading.knkkKtmeFlg());</span>
+<span class="fc bfc" id="L387" title="All 2 branches covered.">            BigDecimal preConvertedUsage = confirmedMeterReading</span>
+<span class="fc" id="L388">                    ? defaultBigDecimal(meterReading.gasSyry())</span>
+<span class="fc" id="L389">                    : defaultBigDecimal(usageResult.gasSyry());</span>
+<span class="fc bfc" id="L390" title="All 2 branches covered.">            BigDecimal convertedUsage = confirmedMeterReading</span>
+<span class="fc" id="L391">                    ? defaultBigDecimal(meterReading.gasSyry())</span>
+<span class="fc" id="L392">                    : defaultBigDecimal(usageResult.knsngGasSyry());</span>
+<span class="fc" id="L393">            BigDecimal correctedConvertedUsage = resolveCorrectedConvertedUsage(</span>
+                    meterReading,
+                    tsimKnsYmd,
+                    tsimKnsKkaTsno,
+                    tsimSyry,
+                    convertedUsage);
+
+<span class="fc" id="L400">            totalPreConvertedGasUsage =</span>
+<span class="fc" id="L401">                    totalPreConvertedGasUsage.add(preConvertedUsage);</span>
+<span class="fc" id="L402">            totalConvertedGasUsage = totalConvertedGasUsage.add(convertedUsage);</span>
+<span class="fc bfc" id="L403" title="All 2 branches covered.">            if (correctedConvertedUsage != null) {</span>
+                totalCorrectedConvertedGasUsage =
+<span class="pc bpc" id="L405" title="1 of 2 branches missed.">                        totalCorrectedConvertedGasUsage == null</span>
+<span class="fc" id="L406">                                ? correctedConvertedUsage</span>
+<span class="pc" id="L407">                                : totalCorrectedConvertedGasUsage.add(</span>
+                                        correctedConvertedUsage);
+            }
+<span class="fc" id="L410">            totalUsageDays += usageDays;</span>
+
+<span class="fc bfc" id="L412" title="All 2 branches covered.">            if (index == 0) {</span>
+<span class="fc" id="L413">                calculationPreviousMeterReading = intervalContext.previousReading();</span>
+<span class="pc bpc" id="L414" title="1 of 2 branches missed.">                chargeStartDate = chargeStartDate == null</span>
+<span class="fc" id="L415">                        ? intervalContext.previousReading().knsYmd()</span>
+<span class="pc" id="L416">                        : chargeStartDate;</span>
+<span class="fc" id="L417">                resolvedRegressionSegment = usageResult.sjskKbn();</span>
+<span class="fc" id="L418">                currentMeterReadingInfo = new KonKnkkInf(</span>
+                        convertedUsage,
+                        preConvertedUsage,
+<span class="fc" id="L421">                        usageDays);</span>
+            }
+        }
+
+<span class="fc bfc" id="L425" title="All 2 branches covered.">        if (previousMeterReading == null) {</span>
+<span class="fc" id="L426">            throw previousMeterReadingDataInconsistency(gasMtstNo, knsYmd);</span>
+        }
+
+<span class="fc" id="L429">        Long transportationServiceContractNumber =</span>
+<span class="fc" id="L430">                resolveTransportationServiceContractNumber(</span>
+                        gasMtstNo,
+                        knsYmd,
+                        meterReadingResults);
+
+<span class="fc" id="L435">        GasRknKsnInf gasChargeCalculationInfo =</span>
+                new GasRknKsnInf(
+                        null,
+                        null,
+                        null,
+                        null,
+<span class="fc" id="L441">                        0,</span>
+<span class="fc" id="L442">                        0,</span>
+                        transportationServiceContractNumber,
+<span class="fc" id="L444">                        disasterClosureOrRecoveryExists);</span>
+<span class="fc" id="L445">        KyuMtrInf oldMeterInfo =</span>
+                new KyuMtrInf(
+                        null,
+                        null,
+<span class="fc" id="L449">                        0,</span>
+                        removedMeterReading,
+                        installedMeterReading);
+
+<span class="pc bpc" id="L453" title="1 of 2 branches missed.">        if (intervalCalculated) {</span>
+<span class="fc" id="L454">            int supplyStopDays = calculateSupplyStopDays(supplyStopInfos, knsYmd);</span>
+<span class="fc" id="L455">            gasChargeCalculationInfo = new GasRknKsnInf(</span>
+                    chargeStartDate,
+                    totalConvertedGasUsage,
+                    totalPreConvertedGasUsage,
+<span class="fc bfc" id="L459" title="All 2 branches covered.">                    correctionInfoProvided ? totalCorrectedConvertedGasUsage : null,</span>
+<span class="fc" id="L460">                    totalUsageDays,</span>
+<span class="fc" id="L461">                    supplyStopDays,</span>
+                    transportationServiceContractNumber,
+<span class="fc" id="L463">                    disasterClosureOrRecoveryExists);</span>
+<span class="fc" id="L464">            Optional&lt;GmtsetdRecord&gt; meterLocationOpt =</span>
+<span class="fc" id="L465">                    gmtsetdDataAccess.findByGasMtstNoAndTkysYmdAndTyenYmd(gasMtstNo, knsYmd);</span>
+<span class="fc bfc" id="L466" title="All 2 branches covered.">            int oldMeterUsageDays = meterReplaced ? totalUsageDays : 0;</span>
+<span class="fc" id="L467">            oldMeterInfo = resolveOldMeterInfo(</span>
+                    gasMtstNo,
+                    meterReplacementDate,
+<span class="fc bfc" id="L470" title="All 2 branches covered.">                    meterLocationOpt.isPresent() ? meterLocationOpt.get() : null,</span>
+                    sjskKbn,
+                    oldMeterPreviousReading,
+                    new MeterReplacementReadings(
+                            removedMeterReading,
+                            installedMeterReading),
+<span class="fc" id="L476">                    resolveOldMeterUsageDays(</span>
+                            oldMeterPreviousReading,
+                            meterReplacementDate,
+                            oldMeterUsageDays));
+        }
+
+<span class="fc bfc" id="L482" title="All 2 branches covered.">        if (shouldPreferInstalledReadingAsRecent(</span>
+                gmtShjSu,
+                installedMeterReadingResult,
+                installedMeterReading)) {
+<span class="fc" id="L486">            recentMeterReading = toRecentMeterReading(installedMeterReadingResult);</span>
+        }
+
+<span class="fc" id="L489">        return new GasUsageRelatedInfoAcquisitionOutput(</span>
+                previousMeterReading,
+                recentMeterReading,
+                gasChargeCalculationInfo,
+                currentMeterReadingInfo,
+                oldMeterInfo,
+                resolvedRegressionSegment,
+<span class="fc" id="L496">                List.copyOf(supplyStopInfos));</span>
+    }
+
+    private static KnsKkaInf createCurrentMeterReading(
+            final LocalDate knsYmd,
+            final String knkkSsjyShbt,
+            final Long gmtShjSu,
+            final BigDecimal sgyjKytiSyry,
+            final String sjskKbn) {
+<span class="fc" id="L505">        return new KnsKkaInf(</span>
+                Boolean.TRUE,
+                knsYmd,
+<span class="fc" id="L508">                DEFAULT_RESULT_SERIAL_NUMBER,</span>
+                knkkSsjyShbt,
+                gmtShjSu,
+                BigDecimal.ZERO,
+<span class="fc" id="L512">                defaultBigDecimal(sgyjKytiSyry),</span>
+<span class="fc" id="L513">                0,</span>
+                sjskKbn,
+                null,
+                null);
+    }
+
+    private IntervalContext resolveIntervalContext(
+            final Long gasMtstNo,
+            final List&lt;KnsKkaInf&gt; meterReadingResults,
+            final int currentIndex) {
+<span class="fc" id="L523">        KnsKkaInf currentReading =</span>
+<span class="fc" id="L524">                meterReadingResults.get(currentIndex);</span>
+<span class="fc" id="L525">        SkinKnkkInf previousReading = findPreviousIntervalReading(</span>
+                meterReadingResults,
+                currentIndex + 1,
+                true);
+<span class="fc bfc" id="L529" title="All 2 branches covered.">        if (previousReading == null) {</span>
+<span class="fc" id="L530">            return null;</span>
+        }
+<span class="fc" id="L532">        Optional&lt;GmtsetdRecord&gt; meterLocationOpt =</span>
+<span class="fc" id="L533">                gmtsetdDataAccess.findByGasMtstNoAndTkysYmdAndTyenYmd(</span>
+                        gasMtstNo,
+<span class="fc" id="L535">                        currentReading.knsYmd());</span>
+<span class="fc bfc" id="L536" title="All 2 branches covered.">        GmtsetdRecord meterLocation = meterLocationOpt.isPresent()</span>
+<span class="fc" id="L537">                ? meterLocationOpt.get()</span>
+<span class="fc" id="L538">                : null;</span>
+<span class="fc" id="L539">        GasmtrdRecord currentMeter =</span>
+<span class="fc" id="L540">                resolveCurrentMeter(gasMtstNo, currentReading.knsYmd());</span>
+<span class="pc bpc" id="L541" title="1 of 2 branches missed.">        if (currentMeter == null) {</span>
+<span class="nc" id="L542">            return null;</span>
+        }
+<span class="fc" id="L544">        return new IntervalContext(</span>
+                previousReading,
+                currentMeter,
+                meterLocation);
+    }
+
+    private SkinKnkkInf findPreviousIntervalReading(
+            final List&lt;KnsKkaInf&gt; meterReadingResults,
+            final int startIndex,
+            final boolean includeSecuritySupplyStop) {
+<span class="fc" id="L554">        for (int index = startIndex;</span>
+<span class="fc bfc" id="L555" title="All 2 branches covered.">                index &lt; meterReadingResults.size();</span>
+<span class="fc" id="L556">                index++) {</span>
+<span class="fc" id="L557">            KnsKkaInf candidate = meterReadingResults.get(index);</span>
+<span class="pc bpc" id="L558" title="1 of 4 branches missed.">            if ((!isSupplyStopReason(candidate.knkkSsjyShbt())</span>
+                    || (includeSecuritySupplyStop
+<span class="fc bfc" id="L560" title="All 2 branches covered.">                    &amp;&amp; isSecuritySupplyStopReason(candidate.knkkSsjyShbt())))</span>
+<span class="fc bfc" id="L561" title="All 2 branches covered.">                    &amp;&amp; !isInstallationSideReplacementReason(</span>
+<span class="fc" id="L562">                            candidate.knkkSsjyShbt())</span>
+<span class="fc bfc" id="L563" title="All 2 branches covered.">                    &amp;&amp; !isRemovalSideReplacementReason(</span>
+<span class="fc" id="L564">                            candidate.knkkSsjyShbt())) {</span>
+<span class="fc" id="L565">                return toRecentMeterReading(candidate);</span>
+            }
+        }
+<span class="fc" id="L568">        return null;</span>
+    }
+
+    private ReplacementIntervalContext resolveReplacementIntervalContext(
+            final List&lt;KnsKkaInf&gt; meterReadingResults) {
+<span class="fc" id="L573">        final int minimumReplacementIntervalSize = 4;</span>
+<span class="fc" id="L574">        final int previousReadingStartIndex = 3;</span>
+<span class="fc bfc" id="L575" title="All 2 branches covered.">        if (meterReadingResults.size()</span>
+                &lt; minimumReplacementIntervalSize) {
+<span class="fc" id="L577">            return null;</span>
+        }
+
+<span class="fc" id="L580">        KnsKkaInf installationReading = meterReadingResults.get(1);</span>
+<span class="fc" id="L581">        KnsKkaInf removalReading = meterReadingResults.get(2);</span>
+<span class="fc bfc" id="L582" title="All 2 branches covered.">        if (!isInstallationSideReplacementReason(</span>
+<span class="fc" id="L583">                installationReading.knkkSsjyShbt())</span>
+<span class="pc bpc" id="L584" title="1 of 2 branches missed.">                || !isRemovalSideReplacementReason(</span>
+<span class="fc" id="L585">                        removalReading.knkkSsjyShbt())</span>
+<span class="pc bpc" id="L586" title="1 of 2 branches missed.">                || !Objects.equals(</span>
+<span class="fc" id="L587">                        installationReading.knsYmd(),</span>
+<span class="fc" id="L588">                        removalReading.knsYmd())) {</span>
+<span class="fc" id="L589">            return null;</span>
+        }
+
+<span class="fc" id="L592">        SkinKnkkInf previousReading = findPreviousIntervalReading(</span>
+                meterReadingResults,
+                previousReadingStartIndex,
+                false);
+<span class="pc bpc" id="L596" title="1 of 2 branches missed.">        if (previousReading == null) {</span>
+<span class="nc" id="L597">            return null;</span>
+        }
+<span class="fc" id="L599">        return new ReplacementIntervalContext(</span>
+                installationReading,
+                removalReading,
+                previousReading);
+    }
+
+    private boolean shouldUseReplacementFollowUpInterval(
+            final KnsKkaInf currentReading,
+            final ReplacementIntervalContext replacementIntervalContext) {
+<span class="fc bfc" id="L608" title="All 2 branches covered.">        return replacementIntervalContext != null</span>
+<span class="pc bpc" id="L609" title="1 of 2 branches missed.">                &amp;&amp; currentReading.gmtShjSu() != null</span>
+<span class="fc bfc" id="L610" title="All 2 branches covered.">                &amp;&amp; currentReading.gmtShjSu() &gt; 0;</span>
+    }
+
+    private IntervalContext resolveCurrentReplacementIntervalContext(
+            final Long gasMtstNo,
+            final KnsKkaInf currentReading,
+            final KnsKkaInf installationReading) {
+<span class="fc" id="L617">        return resolveIntervalContext(</span>
+                gasMtstNo,
+<span class="fc" id="L619">                toRecentMeterReading(installationReading),</span>
+<span class="fc" id="L620">                currentReading.knsYmd());</span>
+    }
+
+    private IntervalContext resolveRemovalReplacementIntervalContext(
+            final Long gasMtstNo,
+            final KnsKkaInf removalReading,
+            final SkinKnkkInf previousReading) {
+<span class="fc" id="L627">        return resolveIntervalContext(</span>
+                gasMtstNo,
+                previousReading,
+<span class="fc" id="L630">                removalReading.knsYmd());</span>
+    }
+
+    private IntervalContext resolveIntervalContext(
+            final Long gasMtstNo,
+            final SkinKnkkInf previousReading,
+            final LocalDate currentReadingDate) {
+<span class="fc" id="L637">        Optional&lt;GmtsetdRecord&gt; meterLocationOpt =</span>
+<span class="fc" id="L638">                gmtsetdDataAccess.findByGasMtstNoAndTkysYmdAndTyenYmd(</span>
+                        gasMtstNo,
+                        currentReadingDate);
+<span class="fc" id="L641">        GasmtrdRecord currentMeter =</span>
+<span class="fc" id="L642">                resolveCurrentMeter(gasMtstNo, currentReadingDate);</span>
+<span class="pc bpc" id="L643" title="1 of 2 branches missed.">        if (currentMeter == null) {</span>
+<span class="nc" id="L644">            return null;</span>
+        }
+<span class="fc" id="L646">        return new IntervalContext(</span>
+                previousReading,
+                currentMeter,
+<span class="fc bfc" id="L649" title="All 2 branches covered.">                meterLocationOpt.isPresent()</span>
+<span class="fc" id="L650">                        ? meterLocationOpt.get()</span>
+<span class="fc" id="L651">                        : null);</span>
+    }
+
+    private UsageComputation resolveUsageComputation(
+            final KnsKkaInf meterReading,
+            final SkinKnkkInf previousReading,
+            final GasmtrdRecord currentMeter,
+            final GmtsetdRecord meterLocation) {
+<span class="fc bfc" id="L659" title="All 2 branches covered.">        if (Boolean.FALSE.equals(meterReading.knkkKtmeFlg())) {</span>
+<span class="fc" id="L660">            BigDecimal fixedUsage =</span>
+<span class="fc" id="L661">                    defaultBigDecimal(meterReading.gasSyry());</span>
+<span class="fc" id="L662">            return new UsageComputation(</span>
+                    fixedUsage,
+                    fixedUsage,
+<span class="fc" id="L665">                    meterReading.sjskKbn());</span>
+        }
+<span class="fc" id="L667">        TgPipelineGasUsageBetweenReadingsAcquisitionOutput usageResult =</span>
+<span class="fc" id="L668">                tgPipelineGasUsageBetweenReadingsAcquisition.execute(</span>
+<span class="fc" id="L669">                        meterReading.sjskKbn(),</span>
+<span class="fc" id="L670">                        meterReading.gmtShjSu(),</span>
+<span class="fc" id="L671">                        previousReading.gmtShjSu(),</span>
+<span class="fc" id="L672">                        currentMeter.sjskHticSu(),</span>
+<span class="fc" id="L673">                        currentMeter.sjsuMincSu(),</span>
+<span class="fc" id="L674">                        defaultBigDecimal(meterReading.sgyjKytiSyry()),</span>
+<span class="fc" id="L675">                        meterLocation == null</span>
+<span class="pc bpc" id="L676" title="1 of 4 branches missed.">                                || meterLocation.jkarSu() == null</span>
+<span class="fc" id="L677">                                ? 0</span>
+<span class="fc" id="L678">                                : meterLocation.jkarSu());</span>
+<span class="fc" id="L679">        BigDecimal preConvertedUsage =</span>
+<span class="fc" id="L680">                defaultBigDecimal(usageResult.gasSyry());</span>
+<span class="fc" id="L681">        BigDecimal convertedUsage =</span>
+<span class="fc" id="L682">                defaultBigDecimal(usageResult.knsngGasSyry());</span>
+<span class="fc" id="L683">        return new UsageComputation(</span>
+                preConvertedUsage,
+                convertedUsage,
+<span class="fc" id="L686">                usageResult.sjskKbn());</span>
+    }
+
+    private boolean shouldPreferInstalledReadingAsRecent(
+            final Long currentReading,
+            final KnsKkaInf installedMeterReadingResult,
+            final Long installedMeterReading) {
+<span class="fc bfc" id="L693" title="All 2 branches covered.">        return installedMeterReadingResult != null</span>
+<span class="fc bfc" id="L694" title="All 2 branches covered.">                &amp;&amp; isZeroReading(installedMeterReading)</span>
+<span class="fc bfc" id="L695" title="All 2 branches covered.">                &amp;&amp; isZeroReading(currentReading);</span>
+    }
+
+    private LocalDate resolveChargeStartDate(
+            final List&lt;KnsKkaInf&gt; meterReadingResults,
+            final int previousReadingIndex,
+            final ZnkiKnkkInf resolvedPreviousMeterReading) {
+<span class="fc bfc" id="L702" title="All 2 branches covered.">        if (Objects.equals(</span>
+<span class="fc" id="L703">                resolvedPreviousMeterReading.knkkSsjyShbt(),</span>
+                supplyResumedReasonCode)
+<span class="pc bpc" id="L705" title="1 of 2 branches missed.">                &amp;&amp; hasSameDateSupplyOutage(</span>
+                        meterReadingResults,
+                        previousReadingIndex + 1,
+<span class="fc" id="L708">                        resolvedPreviousMeterReading.knsYmd())) {</span>
+<span class="fc" id="L709">            return resolvedPreviousMeterReading.knsYmd().plusDays(1);</span>
+        }
+<span class="fc" id="L711">        return resolvedPreviousMeterReading.knsYmd();</span>
+    }
+
+    private boolean shouldIncludePreviousReadingDay(
+            final List&lt;KnsKkaInf&gt; meterReadingResults,
+            final int previousReadingIndex,
+            final ZnkiKnkkInf previousMeterReading) {
+<span class="fc" id="L718">        String reasonCode = previousMeterReading.knkkSsjyShbt();</span>
+<span class="fc bfc" id="L719" title="All 2 branches covered.">        if (isAnyOf(</span>
+                reasonCode,
+                meterInstallationReasonCode,
+                openingReasonCode)) {
+<span class="fc" id="L723">            return true;</span>
+        }
+<span class="fc bfc" id="L725" title="All 2 branches covered.">        return Objects.equals(reasonCode, supplyResumedReasonCode)</span>
+<span class="pc bpc" id="L726" title="1 of 2 branches missed.">                &amp;&amp; !hasSameDateSupplyOutage(</span>
+                        meterReadingResults,
+                        previousReadingIndex + 1,
+<span class="fc" id="L729">                        previousMeterReading.knsYmd());</span>
+    }
+
+    private static boolean isSameReading(
+            final ZnkiKnkkInf previousMeterReading,
+            final SkinKnkkInf recentMeterReading) {
+<span class="pc bpc" id="L735" title="2 of 4 branches missed.">        if (previousMeterReading == null</span>
+                || recentMeterReading == null) {
+<span class="nc" id="L737">            return false;</span>
+        }
+<span class="fc bfc" id="L739" title="All 2 branches covered.">        return Objects.equals(</span>
+<span class="fc" id="L740">                previousMeterReading.knsYmd(),</span>
+<span class="fc" id="L741">                recentMeterReading.knsYmd())</span>
+<span class="pc bpc" id="L742" title="1 of 2 branches missed.">                &amp;&amp; Objects.equals(</span>
+<span class="fc" id="L743">                        previousMeterReading.knsKkaTsno(),</span>
+<span class="fc" id="L744">                        recentMeterReading.knsKkaTsno());</span>
+    }
+
+    private boolean hasSameDateSupplyOutage(
+            final List&lt;KnsKkaInf&gt; meterReadingResults,
+            final int startIndex,
+            final LocalDate targetDate) {
+<span class="fc" id="L751">        for (int index = startIndex;</span>
+<span class="pc bpc" id="L752" title="1 of 2 branches missed.">                index &lt; meterReadingResults.size();</span>
+<span class="nc" id="L753">                index++) {</span>
+<span class="fc" id="L754">            KnsKkaInf candidate = meterReadingResults.get(index);</span>
+<span class="pc bpc" id="L755" title="1 of 2 branches missed.">            if (Objects.equals(candidate.knsYmd(), targetDate)</span>
+<span class="pc bpc" id="L756" title="1 of 2 branches missed.">                    &amp;&amp; Objects.equals(</span>
+<span class="fc" id="L757">                            candidate.knkkSsjyShbt(),</span>
+                            supplyOutageReasonCode)) {
+<span class="fc" id="L759">                return true;</span>
+            }
+        }
+<span class="nc" id="L762">        return false;</span>
+    }
+
+    private String resolveMeterReadingReason(
+            final CiriusConstantService ciriusConstantService,
+            final String code) {
+<span class="fc" id="L768">        return RequiredConstantResolver.requireCiriusConstant(</span>
+                ciriusConstantService,
+                ConstantLookupKeys.Cirius
+                        .ReasonTypeForCreatingMeterReadingResults
+                        .TYPE,
+                code);
+    }
+
+    private boolean isSupplyStopReason(final String reasonCode) {
+<span class="fc" id="L777">        return isAnyOf(</span>
+                reasonCode,
+                disasterClosureReasonCode,
+                disasterRestorationReasonCode,
+                securityClosureReasonCode,
+                securityReleaseReasonCode);
+    }
+
+    private boolean isDisasterRelatedSupplyStopReason(
+            final String reasonCode) {
+<span class="fc" id="L787">        return isAnyOf(</span>
+                reasonCode,
+                disasterClosureReasonCode,
+                disasterRestorationReasonCode);
+    }
+
+    private boolean isSecuritySupplyStopReason(final String reasonCode) {
+<span class="fc" id="L794">        return isAnyOf(</span>
+                reasonCode,
+                securityClosureReasonCode,
+                securityReleaseReasonCode);
+    }
+
+    private boolean isInstallationSideReplacementReason(
+            final String reasonCode) {
+<span class="fc" id="L802">        return isAnyOf(</span>
+                reasonCode,
+                installationWhenReplacingReasonCode,
+                afterMeterInspectionReasonCode);
+    }
+
+    private boolean isRemovalSideReplacementReason(
+            final String reasonCode) {
+<span class="fc" id="L810">        return isAnyOf(</span>
+                reasonCode,
+                removalWhenReplacingReasonCode,
+                beforeMeterInspectionReasonCode);
+    }
+
+    private boolean isPreviousMeterReadingReason(final String reasonCode) {
+<span class="fc" id="L817">        return isAnyOf(</span>
+                reasonCode,
+                meterInstallationReasonCode,
+                openingReasonCode,
+                supplyResumedReasonCode,
+                relocationClosureReasonCode,
+                supplyOutageReasonCode,
+                unusedClosureReasonCode,
+                regularReasonCode,
+                regularSwCancellationReasonCode,
+                temporaryReasonCode,
+                temporarySwCancellationReasonCode,
+                firedAndLostCapReasonCode);
+    }
+
+    private static boolean isAnyOf(
+            final String actual,
+            final String... expectedValues) {
+<span class="pc bpc" id="L835" title="1 of 2 branches missed.">        if (actual == null) {</span>
+<span class="nc" id="L836">            return false;</span>
+        }
+<span class="fc bfc" id="L838" title="All 2 branches covered.">        for (String expectedValue : expectedValues) {</span>
+<span class="fc bfc" id="L839" title="All 2 branches covered.">            if (Objects.equals(actual, expectedValue)) {</span>
+<span class="fc" id="L840">                return true;</span>
+            }
+        }
+<span class="fc" id="L843">        return false;</span>
+    }
+
+    private static SkinKnkkInf toRecentMeterReading(
+            final KnsKkaInf meterReading) {
+<span class="fc" id="L848">        return new SkinKnkkInf(</span>
+<span class="fc" id="L849">                meterReading.knsYmd(),</span>
+<span class="fc" id="L850">                meterReading.knsKkaTsno(),</span>
+<span class="fc" id="L851">                meterReading.gmtShjSu(),</span>
+<span class="fc" id="L852">                meterReading.knkkSsjyShbt(),</span>
+<span class="fc" id="L853">                meterReading.knkkKtmeFlg(),</span>
+<span class="fc" id="L854">                meterReading.sjskKbn(),</span>
+<span class="fc" id="L855">                meterReading.knsJsjkCd());</span>
+    }
+
+    private static ZnkiKnkkInf toPreviousMeterReading(
+            final KnsKkaInf meterReading) {
+<span class="fc" id="L860">        return new ZnkiKnkkInf(</span>
+<span class="fc" id="L861">                meterReading.knsYmd(),</span>
+<span class="fc" id="L862">                meterReading.knsKkaTsno(),</span>
+<span class="fc" id="L863">                meterReading.gmtShjSu(),</span>
+<span class="fc" id="L864">                meterReading.knkkSsjyShbt(),</span>
+<span class="fc" id="L865">                meterReading.knkkKtmeFlg(),</span>
+<span class="fc" id="L866">                meterReading.sjskKbn(),</span>
+<span class="fc" id="L867">                meterReading.knsJsjkCd(),</span>
+<span class="fc" id="L868">                meterReading.tksuSvkyNo());</span>
+    }
+
+    private GasmtrdRecord resolveCurrentMeter(
+            final Long gasMtstNo,
+            final LocalDate knsYmd) {
+<span class="fc" id="L874">        return gasmtrdDataAccess</span>
+<span class="fc" id="L875">                .findByTtkGmsbNoAndGmtkYmd(gasMtstNo, knsYmd)</span>
+<span class="fc" id="L876">                .orElseThrow(() -&gt; currentMeterDataInconsistency(gasMtstNo, knsYmd));</span>
+    }
+
+    private Long resolveTransportationServiceContractNumber(
+            final Long gasMtstNo,
+            final LocalDate knsYmd,
+            final List&lt;KnsKkaInf&gt; meterReadingResults) {
+<span class="fc" id="L883">        List&lt;String&gt; invalidStatuses = List.of(</span>
+                invalidTransportationServiceContractRelatedStatusCode);
+<span class="fc" id="L885">        Optional&lt;TskgmstRecord&gt; transportationServiceContract =</span>
+                tskgmstDataAccess
+<span class="fc" id="L887">                        .findByGasMtstNoAndTkysYmdAndTyenYmdAndTksuSvkkJtkb(</span>
+                                gasMtstNo,
+                                knsYmd,
+                                invalidStatuses);
+<span class="fc bfc" id="L891" title="All 2 branches covered.">        if (transportationServiceContract.isPresent()) {</span>
+<span class="fc" id="L892">            return transportationServiceContract.get().tksuSvkyNo();</span>
+        }
+<span class="fc" id="L894">        Optional&lt;Long&gt; firstTksu = meterReadingResults.stream()</span>
+<span class="fc" id="L895">                .map(KnsKkaInf::tksuSvkyNo)</span>
+<span class="fc" id="L896">                .filter(Objects::nonNull)</span>
+<span class="fc" id="L897">                .findFirst();</span>
+<span class="pc bpc" id="L898" title="1 of 2 branches missed.">        return firstTksu.isPresent() ? firstTksu.get() : null;</span>
+    }
+
+    private KyuMtrInf resolveOldMeterInfo(
+            final Long gasMtstNo,
+            final LocalDate meterReplacementDate,
+            final GmtsetdRecord meterLocation,
+            final String sjskKbn,
+            final SkinKnkkInf oldMeterPreviousReading,
+            final MeterReplacementReadings meterReplacementReadings,
+            final Integer usageDays) {
+<span class="fc" id="L909">        Long removedMeterReading =</span>
+<span class="fc" id="L910">                meterReplacementReadings.removedMeterReading();</span>
+<span class="fc" id="L911">        Long installedMeterReading =</span>
+<span class="fc" id="L912">                meterReplacementReadings.installedMeterReading();</span>
+<span class="pc bpc" id="L913" title="2 of 6 branches missed.">        if (removedMeterReading == null</span>
+                || installedMeterReading == null
+                || meterReplacementDate == null) {
+<span class="fc" id="L916">            return new KyuMtrInf(</span>
+                    null,
+                    null,
+                    usageDays,
+                    removedMeterReading,
+                    installedMeterReading);
+        }
+<span class="fc" id="L923">        Optional&lt;GasmtrdRecord&gt; oldMeterOpt =</span>
+<span class="fc" id="L924">                gasmtrdDataAccess.findByTtkGmsbNoAndGmtThkgYmd(</span>
+                        gasMtstNo,
+                        meterReplacementDate);
+<span class="fc bfc" id="L927" title="All 2 branches covered.">        if (!oldMeterOpt.isPresent()) {</span>
+<span class="fc" id="L928">            return new KyuMtrInf(</span>
+                    null,
+                    null,
+                    usageDays,
+                    removedMeterReading,
+                    installedMeterReading);
+        }
+<span class="fc" id="L935">        GasmtrdRecord oldMeter = oldMeterOpt.get();</span>
+<span class="fc" id="L936">        Long currentReading = installedMeterReading;</span>
+<span class="fc" id="L937">        Long previousReading = removedMeterReading;</span>
+<span class="pc bpc" id="L938" title="1 of 4 branches missed.">        if (isZeroReading(installedMeterReading)</span>
+                &amp;&amp; oldMeterPreviousReading != null) {
+<span class="fc" id="L940">            currentReading = removedMeterReading;</span>
+<span class="fc" id="L941">            previousReading = oldMeterPreviousReading.gmtShjSu();</span>
+        }
+<span class="fc" id="L943">        TgPipelineGasUsageBetweenReadingsAcquisitionOutput usageResult =</span>
+<span class="fc" id="L944">                tgPipelineGasUsageBetweenReadingsAcquisition.execute(</span>
+                        sjskKbn,
+                        currentReading,
+                        previousReading,
+<span class="fc" id="L948">                        oldMeter.sjskHticSu(),</span>
+<span class="fc" id="L949">                        oldMeter.sjsuMincSu(),</span>
+                        BigDecimal.ZERO,
+<span class="fc bfc" id="L951" title="All 4 branches covered.">                        meterLocation == null || meterLocation.jkarSu() == null</span>
+<span class="fc" id="L952">                                ? 0</span>
+<span class="fc" id="L953">                                : meterLocation.jkarSu());</span>
+<span class="fc" id="L954">        return new KyuMtrInf(</span>
+<span class="fc" id="L955">                usageResult.knsngGasSyry(),</span>
+<span class="fc" id="L956">                usageResult.gasSyry(),</span>
+                usageDays,
+                removedMeterReading,
+                installedMeterReading);
+    }
+
+    private int resolveOldMeterUsageDays(
+            final SkinKnkkInf oldMeterPreviousReading,
+            final LocalDate meterReplacementDate,
+            final int fallbackUsageDays) {
+<span class="pc bpc" id="L966" title="1 of 4 branches missed.">        if (oldMeterPreviousReading == null || meterReplacementDate == null) {</span>
+<span class="fc" id="L967">            return fallbackUsageDays;</span>
+        }
+<span class="fc" id="L969">        return daysBetween(</span>
+<span class="fc" id="L970">                oldMeterPreviousReading.knsYmd(),</span>
+                meterReplacementDate);
+    }
+
+    private static boolean isZeroReading(final Long reading) {
+<span class="pc bpc" id="L975" title="1 of 4 branches missed.">        return reading != null &amp;&amp; reading == 0L;</span>
+    }
+
+    private static BigDecimal resolveCorrectedConvertedUsage(
+            final KnsKkaInf meterReading,
+            final LocalDate tsimKnsYmd,
+            final Integer tsimKnsKkaTsno,
+            final BigDecimal tsimSyry,
+            final BigDecimal defaultUsage) {
+<span class="pc bpc" id="L984" title="2 of 6 branches missed.">        if (tsimKnsYmd == null || tsimKnsKkaTsno == null || tsimSyry == null) {</span>
+<span class="fc" id="L985">            return null;</span>
+        }
+<span class="fc bfc" id="L987" title="All 2 branches covered.">        if (tsimKnsYmd.equals(meterReading.knsYmd())</span>
+<span class="pc bpc" id="L988" title="1 of 2 branches missed.">                &amp;&amp; tsimKnsKkaTsno.equals(meterReading.knsKkaTsno())) {</span>
+<span class="nc" id="L989">            return tsimSyry;</span>
+        }
+<span class="fc" id="L991">        return defaultUsage;</span>
+    }
+
+    private static int calculateSupplyStopDays(
+            final List&lt;KkyCushInf&gt; supplyStopInfos,
+            final LocalDate currentReadingDate) {
+<span class="fc bfc" id="L997" title="All 2 branches covered.">        if (supplyStopInfos.isEmpty()) {</span>
+<span class="fc" id="L998">            return 0;</span>
+        }
+<span class="fc" id="L1000">        List&lt;KkyCushInf&gt; sortedSupplyStopInfos = supplyStopInfos.stream()</span>
+<span class="fc" id="L1001">                .sorted(Comparator.comparing(KkyCushInf::knsYmd))</span>
+<span class="fc" id="L1002">                .toList();</span>
+<span class="fc" id="L1003">        LocalDate supplyStopStartDate = null;</span>
+<span class="fc" id="L1004">        int totalDays = 0;</span>
+<span class="fc bfc" id="L1005" title="All 2 branches covered.">        for (KkyCushInf supplyStopInfo : sortedSupplyStopInfos) {</span>
+<span class="fc bfc" id="L1006" title="All 2 branches covered.">            if (Objects.equals(</span>
+<span class="fc" id="L1007">                            supplyStopInfo.knkkSsjyShbt(),</span>
+                    ConstantLookupKeys.Cirius
+                        .ReasonTypeForCreatingMeterReadingResults
+                        .CLOSED_IN_CASE_OF_DISASTER)
+<span class="fc bfc" id="L1011" title="All 2 branches covered.">                    || Objects.equals(</span>
+<span class="fc" id="L1012">                            supplyStopInfo.knkkSsjyShbt(),</span>
+                    ConstantLookupKeys.Cirius
+                        .ReasonTypeForCreatingMeterReadingResults
+                        .SECURITY_CLOSURE)) {
+<span class="fc" id="L1016">                supplyStopStartDate = supplyStopInfo.knsYmd().plusDays(1);</span>
+<span class="fc" id="L1017">                continue;</span>
+            }
+<span class="pc bpc" id="L1019" title="1 of 2 branches missed.">            if (supplyStopStartDate != null) {</span>
+<span class="fc" id="L1020">                totalDays += daysBetween(</span>
+                        supplyStopStartDate,
+<span class="fc" id="L1022">                        supplyStopInfo.knsYmd());</span>
+<span class="fc" id="L1023">                supplyStopStartDate = null;</span>
+            }
+<span class="fc" id="L1025">        }</span>
+<span class="fc bfc" id="L1026" title="All 2 branches covered.">        if (supplyStopStartDate != null) {</span>
+<span class="fc" id="L1027">            totalDays += daysBetween(supplyStopStartDate, currentReadingDate);</span>
+        }
+<span class="fc" id="L1029">        return totalDays;</span>
+    }
+
+    private static int daysBetween(final LocalDate from, final LocalDate to) {
+<span class="fc" id="L1033">        return Math.max(0, Math.toIntExact(ChronoUnit.DAYS.between(from, to)));</span>
+    }
+
+    private static BigDecimal defaultBigDecimal(final BigDecimal value) {
+<span class="pc bpc" id="L1037" title="1 of 2 branches missed.">        return value == null ? BigDecimal.ZERO : value;</span>
+    }
+
+    private DataInconsistencyException previousMeterReadingDataInconsistency(
+            final Long gasMtstNo,
+            final LocalDate knsYmd) {
+<span class="fc" id="L1043">        return DataInconsistencySupport.create(</span>
+                &quot;GMKSKKD&quot;,
+                GmkskkdDataAccess.CallSpecs
+                        .FIND_ALL_BY_GAS_MTST_NO_AND_KNS_YMD_FROM_WITH_KKMT_FLG
+<span class="fc" id="L1047">                        .identifier(),</span>
+                new FlatJsonBuilder()
+<span class="fc" id="L1049">                        .put(&quot;gasMtstNo&quot;, gasMtstNo)</span>
+<span class="fc" id="L1050">                        .put(&quot;knsYmdFrom&quot;, knsYmd));</span>
+    }
+
+    private DataInconsistencyException currentMeterDataInconsistency(
+            final Long gasMtstNo,
+            final LocalDate knsYmd) {
+<span class="fc" id="L1056">        return DataInconsistencySupport.create(</span>
+<span class="fc" id="L1057">                gasmtrdDataAccess.tableName(),</span>
+<span class="fc" id="L1058">                GasmtrdDataAccess.CallSpecs.FIND_BY_TTK_GMSB_NO_AND_GMTK_YMD.identifier(),</span>
+                new FlatJsonBuilder()
+<span class="fc" id="L1060">                        .put(&quot;ttkGmsbNo&quot;, gasMtstNo)</span>
+<span class="fc" id="L1061">                        .put(&quot;gmtkYmd&quot;, knsYmd));</span>
+    }
+
+<span class="fc" id="L1064">    private record IntervalContext(</span>
+            SkinKnkkInf previousReading,
+            GasmtrdRecord currentMeter,
+            GmtsetdRecord meterLocation) {
+    }
+
+<span class="fc" id="L1070">    private record ReplacementIntervalContext(</span>
+            KnsKkaInf installationReading,
+            KnsKkaInf removalReading,
+            SkinKnkkInf previousReading) {
+    }
+
+<span class="fc" id="L1076">    private record MeterReplacementReadings(</span>
+            Long removedMeterReading,
+            Long installedMeterReading) {
+    }
+
+<span class="fc" id="L1081">    private record UsageComputation(</span>
+            BigDecimal preConvertedUsage,
+            BigDecimal convertedUsage,
+            String regressionSegment) {
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>
